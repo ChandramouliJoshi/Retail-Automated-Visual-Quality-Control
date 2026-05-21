@@ -1,53 +1,79 @@
+import argparse
 import os
-import shutil
 import random
+import shutil
+from pathlib import Path
 
-SOURCE_PATH = r"C:\Zaalima Internship\Retail - Automated Visual Quality Control\pcb-defect-dataset"
 
-BASE_PATH = r"C:\Zaalima Internship\Retail - Automated Visual Quality Control\data"
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png"}
 
-train_defect = os.path.join(BASE_PATH, "train", "defect")
-train_normal = os.path.join(BASE_PATH, "train", "normal")
-test_defect = os.path.join(BASE_PATH, "test", "defect")
-test_normal = os.path.join(BASE_PATH, "test", "normal")
 
-# Create folders
-for path in [train_defect, train_normal, test_defect, test_normal]:
-    os.makedirs(path, exist_ok=True)
+def image_files(folder):
+    return [path for path in Path(folder).iterdir() if path.suffix.lower() in IMAGE_EXTENSIONS]
 
-def copy_images(src_folder, train_dest, test_dest):
-    files = os.listdir(src_folder)
 
-    files = [f for f in files if f.lower().endswith(('.jpg','.png','.jpeg'))]
-
+def copy_images(src_folder, train_dest, test_dest, test_size):
+    files = image_files(src_folder)
     random.shuffle(files)
 
-    split = int(0.8 * len(files))
-    train_files = files[:split]
-    test_files = files[split:]
+    split = int((1 - test_size) * len(files))
+    groups = ((files[:split], train_dest), (files[split:], test_dest))
 
-    for f in train_files:
-        shutil.copy(os.path.join(src_folder, f), os.path.join(train_dest, f))
+    for group, dest in groups:
+        dest.mkdir(parents=True, exist_ok=True)
+        for src in group:
+            unique_name = f"{src.parent.name}_{src.name}"
+            shutil.copy2(src, dest / unique_name)
 
-    for f in test_files:
-        shutil.copy(os.path.join(src_folder, f), os.path.join(test_dest, f))
 
-for root, dirs, files in os.walk(SOURCE_PATH):
-    
-    if len(files) == 0:
-        continue
+def prepare_dataset(source_path, base_path, test_size, clean):
+    base_path = Path(base_path)
+    train_defect = base_path / "train" / "defect"
+    train_normal = base_path / "train" / "normal"
+    test_defect = base_path / "test" / "defect"
+    test_normal = base_path / "test" / "normal"
 
-    # keep only image files
-    image_files = [f for f in files if f.lower().endswith(('.jpg', '.png', '.jpeg'))]
+    if clean and base_path.exists():
+        resolved_base = base_path.resolve()
+        if resolved_base == Path.cwd().resolve() or resolved_base.anchor == str(resolved_base):
+            raise ValueError(f"Refusing to clean unsafe output folder: {base_path}")
+        shutil.rmtree(base_path)
 
-    if len(image_files) == 0:
-        continue
+    for path in (train_defect, train_normal, test_defect, test_normal):
+        path.mkdir(parents=True, exist_ok=True)
 
-    folder_name = os.path.basename(root).lower()
+    source_path = Path(source_path)
+    if not source_path.exists():
+        raise FileNotFoundError(f"Source dataset folder not found: {source_path}")
 
-    if "good" in folder_name or "normal" in folder_name:
-        copy_images(root, train_normal, test_normal)
-    else:
-        copy_images(root, train_defect, test_defect)
+    for root, _, files in os.walk(source_path):
+        root = Path(root)
+        if not any(Path(name).suffix.lower() in IMAGE_EXTENSIONS for name in files):
+            continue
 
-print(" PCB dataset prepared")
+        folder_name = root.name.lower()
+        if "good" in folder_name or "normal" in folder_name:
+            copy_images(root, train_normal, test_normal, test_size)
+        else:
+            copy_images(root, train_defect, test_defect, test_size)
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Prepare PCB train/test folders.")
+    parser.add_argument("--source", default="pcb-defect-dataset")
+    parser.add_argument("--output", default="data")
+    parser.add_argument("--test-size", type=float, default=0.2)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--clean", action="store_true", help="Delete existing output folder first.")
+    return parser.parse_args()
+
+
+def main():
+    args = parse_args()
+    random.seed(args.seed)
+    prepare_dataset(args.source, args.output, args.test_size, args.clean)
+    print(f"PCB dataset prepared in {args.output}")
+
+
+if __name__ == "__main__":
+    main()

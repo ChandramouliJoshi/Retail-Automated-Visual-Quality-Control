@@ -1,39 +1,54 @@
-import cv2
-import numpy as np
+import argparse
 import time
+
+import cv2
 from tensorflow.keras.models import load_model
 
-model = load_model("model/model.h5")
+from utils import MODEL_PATH, label_from_score, preprocess_bgr
 
-def preprocess(frame):
-    img = cv2.resize(frame, (224,224))
-    img = img / 255.0
-    return np.expand_dims(img, axis=0)
 
-cap = cv2.VideoCapture(0)
-prev = time.time()
+def parse_args():
+    parser = argparse.ArgumentParser(description="Run live PCB PASS/DEFECT detection.")
+    parser.add_argument("--camera", type=int, default=0)
+    parser.add_argument("--model-path", default=str(MODEL_PATH))
+    parser.add_argument("--threshold", type=float, default=0.5)
+    return parser.parse_args()
 
-while True:
-    ret, frame = cap.read()
-    if not ret:
-        break
 
-    pred = model.predict(preprocess(frame))[0][0]
+def main():
+    args = parse_args()
+    model = load_model(args.model_path)
 
-    label = "PASS" if pred > 0.5 else "DEFECT"
-    color = (0,255,0) if label=="PASS" else (0,0,255)
+    cap = cv2.VideoCapture(args.camera)
+    if not cap.isOpened():
+        raise RuntimeError(f"Could not open webcam index {args.camera}")
 
-    now = time.time()
-    fps = 1/(now-prev)
-    prev = now
+    prev = time.time()
+    try:
+        while True:
+            ret, frame = cap.read()
+            if not ret:
+                print("Could not read frame from webcam.")
+                break
 
-    cv2.putText(frame, label, (20,50), cv2.FONT_HERSHEY_SIMPLEX, 1, color, 2)
-    cv2.putText(frame, f"FPS:{int(fps)}", (20,90), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,0), 2)
+            score = float(model.predict(preprocess_bgr(frame), verbose=0)[0][0])
+            label = label_from_score(score, args.threshold)
+            color = (0, 255, 0) if label == "PASS" else (0, 0, 255)
 
-    cv2.imshow("PCB QC", frame)
+            now = time.time()
+            fps = 1.0 / max(now - prev, 1e-6)
+            prev = now
 
-    if cv2.waitKey(1)==27:
-        break
+            cv2.putText(frame, f"{label} {score:.2f}", (20, 50), cv2.FONT_HERSHEY_SIMPLEX, 1, color, 2)
+            cv2.putText(frame, f"FPS: {int(fps)}", (20, 90), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 0), 2)
+            cv2.imshow("PCB QC", frame)
 
-cap.release()
-cv2.destroyAllWindows()
+            if cv2.waitKey(1) == 27:
+                break
+    finally:
+        cap.release()
+        cv2.destroyAllWindows()
+
+
+if __name__ == "__main__":
+    main()
