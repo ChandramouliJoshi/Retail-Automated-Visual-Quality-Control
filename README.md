@@ -61,6 +61,10 @@ If TensorFlow takes a little while to install or prints CPU optimization message
 
 ## How To Run
 
+For a full project check, run the files in this order. This covers the work from Week 1 to Week 4.
+
+### Week 1: Dataset Preparation and Augmentation
+
 Prepare the dataset:
 
 ```bash
@@ -73,11 +77,38 @@ Create the Week 1 augmentation demo:
 python week1_augmentation_demo.py
 ```
 
+This saves an augmentation grid at:
+
+```text
+outputs/augmentation_demo.png
+```
+
+It shows the original PCB image along with augmented versions using rotation, zoom, horizontal flip, and brightness changes.
+
+### Week 2: Transfer Learning and Training Curves
+
 Train the model:
 
 ```bash
 python train.py --epochs 5
 ```
+
+This trains a MobileNetV2 transfer learning model and saves:
+
+```text
+model/model.h5
+outputs/plots/accuracy.png
+outputs/plots/loss.png
+```
+
+The model is trained as a binary classifier:
+
+```text
+defect -> DEFECT
+normal -> PASS
+```
+
+### Week 3: Prediction and Grad-CAM Interpretability
 
 Run prediction on one image:
 
@@ -93,6 +124,16 @@ Generate a Grad-CAM overlay:
 python gradcam.py data/test/defect/example.jpg
 ```
 
+This saves:
+
+```text
+outputs/gradcam_overlay.jpg
+```
+
+The overlay helps show which image regions influenced the model prediction.
+
+### Week 4: Real-Time Webcam Inference
+
 Run real-time webcam inference:
 
 ```bash
@@ -100,6 +141,25 @@ python webcam.py
 ```
 
 Press `Esc` to close the webcam window.
+
+The webcam window displays the live `PASS` or `DEFECT` prediction and the current FPS.
+
+## Quick Demo Commands
+
+If the dataset is already prepared and `model/model.h5` already exists, these commands are enough to demonstrate the project:
+
+```bash
+python week1_augmentation_demo.py
+python predict.py
+python gradcam.py
+python webcam.py
+```
+
+To fully regenerate the trained model and plots, run:
+
+```bash
+python train.py --epochs 5
+```
 
 ## Generated Outputs
 
